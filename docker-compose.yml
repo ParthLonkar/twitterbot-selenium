@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:7.0
+    container_name: x-automation-db
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: x-automation
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend Server
+  backend:
+    build: .
+    container_name: x-automation-backend
+    restart: always
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      JWT_SECRET: x_automation_secret_key_2025_change_me
+      DATABASE_URL: mongodb://admin:password123@mongodb:27017/x-automation
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "5000:5000"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    volumes:
+      - ./server.js:/app/server.js
+      - ./logs:/app/logs
+    healthcheck:
+      test: curl -f http://localhost:5000/api/health || exit 1
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Frontend (Optional - if using Node-based frontend server)
+  frontend:
+    image: node:18-alpine
+    container_name: x-automation-frontend
+    restart: always
+    working_dir: /app
+    environment:
+      REACT_APP_API_URL: http://localhost:5000/api
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend.jsx:/app/frontend.jsx
+      - ./public:/app/public
+    command: npx serve -s . -l 3000
+    depends_on:
+      - backend
+
+volumes:
+  mongodb_data:
+  mongodb_config:
+
+networks:
+  default:
+    name: x-automation-network
+
+# Usage:
+# docker-compose up -d          # Start all services
+# docker-compose down           # Stop all services
+# docker-compose logs -f        # View logs
+# docker-compose ps             # Check status
